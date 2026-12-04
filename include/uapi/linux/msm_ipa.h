@@ -1266,12 +1266,7 @@ struct ipa_rule_attrib {
 			uint32_t dst_addr_mask[4];
 		} v6;
 	} u;
-	__u16 vlan_id;
-	__u16 payload_length;
-	__u32 ext_attrib_mask;
-	__u8 l2tp_udp_next_hdr;
-	__u8 padding1;
-	struct ipa_field_val_equation_gen fld_val_eq;
+	uint16_t vlan_id;
 };
 
 
@@ -1679,12 +1674,10 @@ struct ipa_ioc_add_hdr {
  * @single_pass: Specifies if second pass is required or not
  */
 struct ipa_l2tp_header_add_procparams {
-	__u32 eth_hdr_retained:1;
-	__u32 input_ip_version:1;
-	__u32 output_ip_version:1;
-	__u32 second_pass:1;
-	__u32 reserved:28;
-	__u32 padding;
+	uint32_t eth_hdr_retained:1;
+	uint32_t input_ip_version:1;
+	uint32_t output_ip_version:1;
+	uint32_t reserved:29;
 };
 
 /**
@@ -2215,11 +2208,7 @@ struct ipa_hdr_proc_ctx_add {
 	uint32_t proc_ctx_hdl;
 	int status;
 	struct ipa_l2tp_hdr_proc_ctx_params l2tp_params;
-	struct ipa_eogre_hdr_proc_ctx_params eogre_params;
 	struct ipa_eth_II_to_eth_II_ex_procparams generic_params;
-	struct ipa_wwan_to_eth_II_ex_procparams generic_params_v2;
-	struct ipa_gre_hdr_proc_ctx_params gre_params;
-	struct ipa_ipogre_hdr_proc_ctx_params ipogre_params;
 };
 
 #define IPA_L2TP_HDR_PROC_SUPPORT
@@ -3152,7 +3141,7 @@ struct ipa_ioc_nat_pdn_entry {
  */
 struct ipa_ioc_vlan_iface_info {
 	char name[IPA_RESOURCE_NAME_MAX];
-	uint16_t vlan_id;
+	uint8_t vlan_id;
 };
 
 /**
@@ -3180,11 +3169,6 @@ struct ipa_ioc_l2tp_vlan_mapping_info {
 	char l2tp_iface_name[IPA_RESOURCE_NAME_MAX];
 	uint8_t l2tp_session_id;
 	char vlan_iface_name[IPA_RESOURCE_NAME_MAX];
-	enum ipa_l2tp_tunnel_type tunnel_type;
-	__u16 src_port;
-	__u16 dst_port;
-	__u16 mtu;
-	__u8 padding;
 };
 
 /**
@@ -3324,9 +3308,6 @@ struct ipa_msg_meta {
 struct ipa_wlan_msg {
 	char name[IPA_RESOURCE_NAME_MAX];
 	uint8_t mac_addr[IPA_MAC_ADDR_SIZE];
-	int16_t if_index;
-#define IPA_WDI_AST_UPDATE
-	uint8_t ast_update;
 };
 
 /**
@@ -3715,14 +3696,10 @@ struct ipa_lan_client_cntr_index {
  * @num_clients: Number of clients connected.
  */
 struct ipa_tether_device_info {
-	__s32 ul_src_pipe;
-	__u8 hdr_len;
-	__u8 padding1;
-	__u16 padding2;
-	__u32 num_clients;
+	int32_t ul_src_pipe;
+	uint8_t hdr_len;
+	uint32_t num_clients;
 	struct ipa_lan_client lan_client[IPA_MAX_NUM_HW_PATH_CLIENTS];
-	struct ipa_lan_client_cntr_index
-		lan_client_indices[IPA_MAX_NUM_HW_PATH_CLIENTS];
 };
 
 /**
