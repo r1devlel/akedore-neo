@@ -1722,6 +1722,7 @@
 		qcom,sysmon-id = <0>;
 		qcom,minidump-id = <3>;
 		qcom,ssctl-instance-id = <0x12>;
+		qcom,smem-id = <421>;
 		qcom,override-acc;
 		qcom,signal-aop;
 		qcom,qdsp6v65-1-0;
