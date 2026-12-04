@@ -15,6 +15,7 @@
 #include <linux/slab.h>
 #include <linux/file.h>
 #include <linux/fdtable.h>
+#include <linux/close_range.h>
 #include <linux/bitops.h>
 #include <linux/spinlock.h>
 #include <linux/rcupdate.h>
@@ -655,6 +656,83 @@ out_unlock:
 	return -EBADF;
 }
 EXPORT_SYMBOL(__close_fd); /* for ksys_close() */
+
+static void __range_cloexec(struct files_struct *files, unsigned int fd,
+			    unsigned int max_fd)
+{
+	struct fdtable *fdt;
+
+	spin_lock(&files->file_lock);
+	fdt = files_fdtable(files);
+	max_fd = min(max_fd, fdt->max_fds - 1);
+	if (fd <= max_fd)
+		bitmap_set(fdt->close_on_exec, fd, max_fd - fd + 1);
+	spin_unlock(&files->file_lock);
+}
+
+static void __range_close(struct files_struct *files, unsigned int fd,
+			  unsigned int max_fd)
+{
+	struct fdtable *fdt;
+	struct file *file;
+
+	for (;; fd++) {
+		spin_lock(&files->file_lock);
+		fdt = files_fdtable(files);
+		if (fd < fdt->max_fds)
+			fd = find_next_bit(fdt->open_fds, fdt->max_fds, fd);
+		if (fd >= fdt->max_fds || fd > max_fd) {
+			spin_unlock(&files->file_lock);
+			return;
+		}
+		file = fdt->fd[fd];
+		if (file) {
+			rcu_assign_pointer(fdt->fd[fd], NULL);
+			__put_unused_fd(files, fd);
+		}
+		spin_unlock(&files->file_lock);
+		if (file)
+			filp_close(file, files);
+		cond_resched();
+	}
+}
+
+/*
+ * Close (or mark close-on-exec) every open file descriptor in [fd, max_fd].
+ * v5.9 278a5fbaed89 + 60997c3d45d9 and v5.11 582f1fb6b721. posix_spawn() of
+ * the Android 17 bionic needs CLOSE_RANGE_CLOEXEC and has no fallback.
+ */
+int __close_range(unsigned int fd, unsigned int max_fd, unsigned int flags)
+{
+	struct files_struct *files = current->files, *old = NULL;
+
+	if (flags & ~(CLOSE_RANGE_UNSHARE | CLOSE_RANGE_CLOEXEC))
+		return -EINVAL;
+	if (fd > max_fd)
+		return -EINVAL;
+
+	if ((flags & CLOSE_RANGE_UNSHARE) && atomic_read(&files->count) > 1) {
+		int err = 0;
+
+		old = files;
+		files = dup_fd(old, &err);
+		if (!files)
+			return err;
+	}
+
+	if (flags & CLOSE_RANGE_CLOEXEC)
+		__range_cloexec(files, fd, max_fd);
+	else
+		__range_close(files, fd, max_fd);
+
+	if (old) {
+		task_lock(current);
+		current->files = files;
+		task_unlock(current);
+		put_files_struct(old);
+	}
+	return 0;
+}
 
 /*
  * variant of __close_fd that gets a ref on the file for later fput
