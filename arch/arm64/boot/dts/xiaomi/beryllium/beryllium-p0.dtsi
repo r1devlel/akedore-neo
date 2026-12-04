@@ -435,74 +435,106 @@
 };
 
 /*
- * fsociety profiles (build with FSOCIETY_DTC_CPP_FLAGS=-DFSOCIETY_OC for OC):
- * standard = all thermal zones on, GPU capped at stock 710 MHz;
- * OC = GPU up to 802 MHz and the thermal zones Aozora disables turned off.
- * SoC critical trips and LMH stay active in both.
+ * Akedore-NEO OC (Miru-Setsuna 835 table, 2026-12-03): 835 MHz at TURBO_L1 (the highest SD845 GX corner, no
+ * extra voltage), 710 MHz kept at TURBO_L1 (stock voltage, unlike Miru's undervolt) so a 710 cap via sysfs is the
+ * stock behaviour, 675 dropped, a 160 MHz MIN_SVS idle level, Miru's bus votes for 710/596/520. gpucc ftbl/rate_max
+ * carry 160 and 835. Thermal: SoC trips + LMH unchanged; userspace caps by frequency.
  */
-#ifdef FSOCIETY_OC
-&thermal_zones {
-	aoss0-usr {
-		disable-thermal-zone;
-	};
-
-	aoss1-usr {
-		disable-thermal-zone;
-	};
-
-	camera-usr {
-		disable-thermal-zone;
-	};
-
-	compute-hvx-usr {
-		disable-thermal-zone;
-	};
-
-	ddr-usr {
-		disable-thermal-zone;
-	};
-
-	gold-virt-max-step {
-		disable-thermal-zone;
-	};
-
-	gpu-virt-max-step {
-		disable-thermal-zone;
-	};
-
-	kryo-l3-0-usr {
-		disable-thermal-zone;
-	};
-
-	kryo-l3-1-usr {
-		disable-thermal-zone;
-	};
-
-	mdm-core-usr {
-		disable-thermal-zone;
-	};
-
-	mdm-dsp-usr {
-		disable-thermal-zone;
-	};
-
-	mmss-usr {
-		disable-thermal-zone;
-	};
-
-	silv-virt-max-step {
-		disable-thermal-zone;
-	};
-
-	wlan-usr {
-		disable-thermal-zone;
-	};
-};
-#else
 &msm_gpu {
-	qcom,fsociety-max-freq = <710000000>;
+	qcom,initial-pwrlevel = <7>;
+
+	qcom,gpu-pwrlevels {
+		qcom,gpu-pwrlevel@0 {
+			reg = <0>;
+			qcom,gpu-freq = <835000000>;
+			qcom,level = <RPMH_REGULATOR_LEVEL_TURBO_L1>;
+
+			qcom,bus-freq = <12>;
+			qcom,bus-min = <12>;
+			qcom,bus-max = <12>;
+		};
+
+		qcom,gpu-pwrlevel@1 {
+			reg = <1>;
+			qcom,gpu-freq = <710000000>;
+			qcom,level = <RPMH_REGULATOR_LEVEL_TURBO_L1>;
+
+			qcom,bus-freq = <12>;
+			qcom,bus-min = <11>;
+			qcom,bus-max = <12>;
+		};
+
+		qcom,gpu-pwrlevel@2 {
+			reg = <2>;
+			qcom,gpu-freq = <596000000>;
+			qcom,level = <RPMH_REGULATOR_LEVEL_NOM_L1>;
+
+			qcom,bus-freq = <11>;
+			qcom,bus-min = <10>;
+			qcom,bus-max = <12>;
+		};
+
+		qcom,gpu-pwrlevel@3 {
+			reg = <3>;
+			qcom,gpu-freq = <520000000>;
+			qcom,level = <RPMH_REGULATOR_LEVEL_NOM>;
+
+			qcom,bus-freq = <10>;
+			qcom,bus-min = <9>;
+			qcom,bus-max = <11>;
+		};
+
+		qcom,gpu-pwrlevel@4 {
+			reg = <4>;
+			qcom,gpu-freq = <414000000>;
+			qcom,level = <RPMH_REGULATOR_LEVEL_SVS_L1>;
+
+			qcom,bus-freq = <8>;
+			qcom,bus-min = <7>;
+			qcom,bus-max = <9>;
+		};
+
+		qcom,gpu-pwrlevel@5 {
+			reg = <5>;
+			qcom,gpu-freq = <342000000>;
+			qcom,level = <RPMH_REGULATOR_LEVEL_SVS>;
+
+			qcom,bus-freq = <6>;
+			qcom,bus-min = <5>;
+			qcom,bus-max = <7>;
+		};
+
+		qcom,gpu-pwrlevel@6 {
+			reg = <6>;
+			qcom,gpu-freq = <257000000>;
+			qcom,level = <RPMH_REGULATOR_LEVEL_LOW_SVS>;
+
+			qcom,bus-freq = <4>;
+			qcom,bus-min = <3>;
+			qcom,bus-max = <5>;
+		};
+
+		qcom,gpu-pwrlevel@7 {
+			reg = <7>;
+			qcom,gpu-freq = <160000000>;
+			qcom,level = <RPMH_REGULATOR_LEVEL_MIN_SVS>;
+
+			qcom,bus-freq = <2>;
+			qcom,bus-min = <1>;
+			qcom,bus-max = <3>;
+		};
+
+		qcom,gpu-pwrlevel@8 {
+			reg = <8>;
+			qcom,gpu-freq = <0>;
+			qcom,level = <0>;
+
+			qcom,bus-freq = <0>;
+			qcom,bus-min = <0>;
+			qcom,bus-max = <0>;
+		};
+	};
 };
-#endif
 
 /*
  * TLMM 0-3 and 81-84 are QUP pins owned by TrustZone (same ranges as
