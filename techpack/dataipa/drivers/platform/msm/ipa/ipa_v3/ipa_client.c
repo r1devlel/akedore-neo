@@ -79,12 +79,13 @@ int ipa3_enable_data_path(u32 clnt_hdl)
 		res = ipa3_cfg_ep_holb(clnt_hdl, &holb_cfg);
 	}
 
-	/* Enable the pipe */
+	/*
+	 * Enable the pipe. ipa3_disable_data_path() leaves it suspended, and
+	 * nothing resumes it later: the clients use IPA PM, not the RM that
+	 * set resume_on_connect. A pipe left suspended stalls the whole IPA.
+	 */
 	if (ipa3_ctx->ipa_hw_type < IPA_HW_v4_0) {
-		if (IPA_CLIENT_IS_CONS(ep->client) &&
-		    (ep->keep_ipa_awake ||
-		    ipa3_ctx->resume_on_connect[ep->client] ||
-		    !ipa3_should_pipe_be_suspended(ep->client))) {
+		if (IPA_CLIENT_IS_CONS(ep->client)) {
 			memset(&ep_cfg_ctrl, 0, sizeof(ep_cfg_ctrl));
 			ep_cfg_ctrl.ipa_ep_suspend = false;
 			res = ipa3_cfg_ep_ctrl(clnt_hdl, &ep_cfg_ctrl);
