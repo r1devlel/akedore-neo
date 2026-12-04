@@ -15,11 +15,12 @@ nosu) export KBUILD_BUILD_USER=umrsrn KBUILD_BUILD_HOST=akedore
 esac
 # drivers/Kconfig reads KernelSU for both variants
 [ -f KernelSU/kernel/Kconfig ] || git submodule update --init
-M="make -j$(nproc) O=$O ARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm
+# empty LOCALVERSION + no AUTO: keep the git hash and "+" out of uname
+M="make -j$(nproc) O=$O LOCALVERSION= ARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm
    OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip HOSTCC=gcc HOSTCXX=g++
    CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- KCFLAGS=-Wno-error"
 $M beryllium_defconfig
-scripts/config --file $O/.config $CFG
+scripts/config --file $O/.config -d LOCALVERSION_AUTO $CFG
 $M olddefconfig
 $M Image.gz-dtb
 ls -la $O/arch/arm64/boot/Image.gz-dtb
