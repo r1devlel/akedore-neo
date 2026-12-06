@@ -4089,7 +4089,7 @@ static int fts_drm_state_chg_callback(struct notifier_block *nb,
 {
 	struct fts_ts_info *info =
 	    container_of(nb, struct fts_ts_info, notifier);
-	struct fb_event *evdata = data;
+	struct drm_notify_data *evdata = data;
 	unsigned int blank;
 
 	if (evdata && evdata->data && info) {
@@ -4118,45 +4118,6 @@ static struct notifier_block fts_noti_block = {
 	.notifier_call = fts_drm_state_chg_callback,
 };
 #endif
-
-static int fts_bl_state_chg_callback(struct notifier_block *nb,
-				      unsigned long val, void *data)
-{
-	struct fts_ts_info *info = container_of(nb, struct fts_ts_info, bl_notifier);
-	unsigned int blank;
-	int ret;
-
-	if (val != BACKLIGHT_UPDATED)
-		return NOTIFY_OK;
-	if (data && info) {
-		blank = *(int *)(data);
-
-		flush_workqueue(info->event_wq);
-		if (blank == BACKLIGHT_OFF) {
-			if (info->sensor_sleep)
-				return NOTIFY_OK;
-
-			pr_info("%s: BL_EVENT_BLANK\n", __func__);
-			ret = fts_disableInterrupt();
-			if (ret < OK)
-				pr_err("%s: fts_disableInterrupt ERROR %08X\n", __func__,
-					ret | ERROR_ENABLE_INTER);
-		} else if (blank == BACKLIGHT_ON) {
-			pr_info("%s: BL_EVENT_UNBLANK\n", __func__);
-			if (!info->sensor_sleep) {
-				ret = fts_enableInterrupt();
-				if (ret < OK)
-					pr_err("%s: fts_enableInterrupt ERROR %08X\n", __func__,
-						ret | ERROR_ENABLE_INTER);
-			}
-		}
-	}
-	return NOTIFY_OK;
-}
-
-static struct notifier_block fts_bl_noti_block = {
-	.notifier_call = fts_bl_state_chg_callback,
-};
 
 /**
  * From the name of the power regulator get/put the actual regulator structs (copying their references into fts_ts_info variable)
@@ -5347,7 +5308,6 @@ static int fts_probe(struct spi_device *client)
 #ifdef CONFIG_DRM
 	info->notifier = fts_noti_block;
 #endif
-	info->bl_notifier = fts_bl_noti_block;
 	pr_info("Init Core Lib:\n");
 	initCore(info);
 	/* init hardware device */
@@ -5443,10 +5403,6 @@ static int fts_probe(struct spi_device *client)
 
 	info->dev_pm_suspend = false;
 	init_completion(&info->dev_pm_suspend_completion);
-
-	if (backlight_register_notifier(&info->bl_notifier) < 0) {
-		pr_err("ERROR: register bl_notifier failed!\n");
-	}
 
 #ifdef CONFIG_TOUCHSCREEN_ST_DEBUG_FS
 	info->debugfs = debugfs_create_dir("tp_debug", NULL);
@@ -5557,7 +5513,6 @@ static int fts_remove(struct spi_device *client)
 	sysfs_remove_group(&client->dev.kobj, &info->attrs);
 	/* remove interrupt and event handlers */
 	fts_interrupt_uninstall(info);
-	backlight_unregister_notifier(&info->bl_notifier);
 #ifdef CONFIG_DRM
 	drm_unregister_client(&info->notifier);
 #endif

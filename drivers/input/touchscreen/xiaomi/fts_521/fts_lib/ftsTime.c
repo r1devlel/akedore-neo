@@ -37,7 +37,7 @@
 */
 void startStopWatch(StopWatch *w)
 {
-	w->start = current_kernel_time();
+	ktime_get_real_ts64(&w->start);
 }
 
 /**
@@ -46,7 +46,7 @@ void startStopWatch(StopWatch *w)
 */
 void stopStopWatch(StopWatch *w)
 {
-	w->end = current_kernel_time();
+	ktime_get_real_ts64(&w->end);
 }
 
 /**
