@@ -27,7 +27,7 @@ M="make -j$(nproc) O=$O LOCALVERSION= ARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang LD=l
    OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip HOSTCC=gcc HOSTCXX=g++
    CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- KCFLAGS=-Wno-error"
 $M "$DEFCONFIG"
-scripts/config --file $O/.config -d LOCALVERSION_AUTO $CFG
+scripts/config --file $O/.config -d LOCALVERSION_AUTO -d UAPI_HEADER_TEST -d HEADERS_INSTALL $CFG
 $M olddefconfig
 $M Image.gz-dtb
 ls -la $O/arch/arm64/boot/Image.gz-dtb
