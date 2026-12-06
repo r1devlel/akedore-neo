@@ -1,0 +1,56 @@
+name: Build Akedore NEO 5.4 dipper
+
+on:
+  push:
+    branches:
+      - dipper-5.4-build
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: dipper / KSU
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ca-certificates clang cpio \
+            device-tree-compiler dwarves flex gcc-aarch64-linux-gnu \
+            gcc-arm-linux-gnueabi git libelf-dev liblz4-dev libncurses-dev \
+            libssl-dev libzstd-dev lld llvm make pkg-config python3 \
+            rsync wget xz-utils zip zlib1g-dev zstd
+
+      - name: Verify toolchain
+        run: |
+          clang --version
+          ld.lld --version
+          aarch64-linux-gnu-gcc --version | head -1
+          arm-linux-gnueabi-gcc --version | head -1
+
+      - name: Build dipper kernel
+        run: |
+          set -o pipefail
+          chmod +x build_akedore.sh
+          ./build_akedore.sh ksu dipper 2>&1 | tee build-dipper.log
+
+      - name: Upload kernel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: akedore-neo-5.4-dipper-ksu
+          path: |
+            out-ksu-dipper/arch/arm64/boot/Image.gz-dtb
+            out-ksu-dipper/.config
+            build-dipper.log
+          if-no-files-found: error
