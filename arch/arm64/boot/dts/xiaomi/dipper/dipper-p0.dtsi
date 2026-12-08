@@ -23,6 +23,18 @@
 #include "../common/xiaomi_common.dtsi"
 #include "../common/xiaomi-common-sde-display.dtsi"
 
+/ {
+	framebuffer0: framebuffer@9d400000 {
+		compatible = "simple-framebuffer";
+		status = "okay";
+		reg = <0x0 0x9d400000 0x0 0x2400000>;
+		width = <1080>;
+		height = <2248>;
+		stride = <4320>;
+		format = "a8r8g8b8";
+	};
+};
+
 &soc {
 	disp_vci_vreg: disp_vci_vreg {
 		compatible = "regulator-fixed";
