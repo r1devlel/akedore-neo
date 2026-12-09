@@ -407,10 +407,15 @@ static void __init setup_command_line(char *command_line)
 
 static __initdata DECLARE_COMPLETION(kthreadd_done);
 
+static void dipper_mark_row(int row, int slot, u32 color);
+
 noinline void __ref rest_init(void)
 {
 	struct task_struct *tsk;
 	int pid;
+
+	/* Row 2, slot 0: rest_init() entered. */
+	dipper_mark_row(2, 0, 0xffff0000);
 
 	rcu_scheduler_starting();
 	/*
@@ -419,6 +424,8 @@ noinline void __ref rest_init(void)
 	 * we schedule it before we create kthreadd, will OOPS.
 	 */
 	pid = kernel_thread(kernel_init, NULL, CLONE_FS);
+	/* Row 2, slot 1: kernel_init thread created. */
+	dipper_mark_row(2, 1, 0xff00ff00);
 	/*
 	 * Pin init on the boot CPU. Task migration is not properly working
 	 * until sched_init_smp() has been run. It will set the allowed
@@ -431,6 +438,8 @@ noinline void __ref rest_init(void)
 
 	numa_default_policy();
 	pid = kernel_thread(kthreadd, NULL, CLONE_FS | CLONE_FILES);
+	/* Row 2, slot 2: kthreadd created. */
+	dipper_mark_row(2, 2, 0xff0000ff);
 	rcu_read_lock();
 	kthreadd_task = find_task_by_pid_ns(pid, &init_pid_ns);
 	rcu_read_unlock();
@@ -445,12 +454,16 @@ noinline void __ref rest_init(void)
 	system_state = SYSTEM_SCHEDULING;
 
 	complete(&kthreadd_done);
+	/* Row 2, slot 3: kthreadd_done released. */
+	dipper_mark_row(2, 3, 0xffffff00);
 
 	/*
 	 * The boot idle thread must execute schedule()
 	 * at least once to get things moving:
 	 */
 	schedule_preempt_disabled();
+	/* Row 2, slot 4: boot CPU entering idle. */
+	dipper_mark_row(2, 4, 0xffff00ff);
 	/* Call into cpu_idle with preempt disabled */
 	cpu_startup_entry(CPUHP_ONLINE);
 }
@@ -585,17 +598,19 @@ void __init __weak arch_call_rest_init(void)
  *
  * head.S maps the first 2MB of the bootloader splash framebuffer into the
  * kernel linear map before paging_init(), so these markers work from the
- * first C instruction onward.  Row 1 of the screen is used here; row 0 is
- * used by the MMU-off assembly checkpoints.
+ * first C instruction onward.  Row 0 is used by the MMU-off assembly
+ * checkpoints.  Rows 1-5 are C-stage checkpoints; the helpers deliberately
+ * stay out of __init so the later rows also work after free_initmem().
  */
 #define DIPPER_FB_PHYS		0x9d400000UL
 #define DIPPER_FB_STRIDE	4320
-#define DIPPER_FB_ROW1		(220 * DIPPER_FB_STRIDE)
-#define DIPPER_MARK_SLOT	(220 * 4)
+#define DIPPER_MARK_ROW_PIXELS	220
+#define DIPPER_MARK_ROW_BYTES	(DIPPER_MARK_ROW_PIXELS * DIPPER_FB_STRIDE)
+#define DIPPER_MARK_SLOT	(DIPPER_MARK_ROW_PIXELS * 4)
 #define DIPPER_MARK_SIZE	200
 #define DIPPER_FB_FIXED_VA	(PAGE_OFFSET + 0x1d400000UL)
 
-static unsigned long __init dipper_fb_va(void)
+static unsigned long dipper_fb_va(void)
 {
 	/*
 	 * physvirt_offset is zero until setup_arch() initialises it.  Before
@@ -609,22 +624,27 @@ static unsigned long __init dipper_fb_va(void)
 	return DIPPER_FB_FIXED_VA;
 }
 
-static void __init dipper_mark(int slot, u32 color)
+static void dipper_mark_row(int row, int slot, u32 color)
 {
-	unsigned long va = dipper_fb_va() + DIPPER_FB_ROW1 +
+	unsigned long va = dipper_fb_va() + row * DIPPER_MARK_ROW_BYTES +
 			   slot * DIPPER_MARK_SLOT;
 	u32 *base = (u32 *)va;
 	int y, x;
 
 	for (y = 0; y < DIPPER_MARK_SIZE; y++) {
-		u32 *row = (u32 *)((unsigned long)base + y * DIPPER_FB_STRIDE);
+		u32 *line = (u32 *)((unsigned long)base + y * DIPPER_FB_STRIDE);
 
 		for (x = 0; x < DIPPER_MARK_SIZE; x++)
-			row[x] = color;
+			line[x] = color;
 	}
 
 	dsb(sy);
 	__flush_dcache_area((void *)va, DIPPER_MARK_SIZE * DIPPER_FB_STRIDE);
+}
+
+static void dipper_mark(int slot, u32 color)
+{
+	dipper_mark_row(1, slot, color);
 }
 
 asmlinkage __visible void __init start_kernel(void)
@@ -1085,7 +1105,11 @@ static void __init do_basic_setup(void)
 	init_irq_proc();
 	do_ctors();
 	usermodehelper_enable();
+	/* Row 4, slot 3: about to run initcalls. */
+	dipper_mark_row(4, 3, 0xff0000ff);
 	do_initcalls();
+	/* Row 4, slot 4: initcalls finished. */
+	dipper_mark_row(4, 4, 0xffffff00);
 }
 
 static void __init do_pre_smp_initcalls(void)
@@ -1099,6 +1123,8 @@ static void __init do_pre_smp_initcalls(void)
 
 static int run_init_process(const char *init_filename)
 {
+	/* Row 5, slot 0: userspace init exec attempted. */
+	dipper_mark_row(5, 0, 0xff00ffff);
 	argv_init[0] = init_filename;
 	pr_info("Run %s as init process\n", init_filename);
 	return do_execve(getname_kernel(init_filename),
@@ -1110,6 +1136,8 @@ static int try_to_run_init_process(const char *init_filename)
 {
 	int ret;
 
+	/* Row 5, slot 1: fallback init path attempted. */
+	dipper_mark_row(5, 1, 0xffff8000);
 	ret = run_init_process(init_filename);
 
 	if (ret && ret != -ENOENT) {
@@ -1165,13 +1193,20 @@ static int __ref kernel_init(void *unused)
 {
 	int ret;
 
+	/* Row 3, slot 0: kernel_init thread entered. */
+	dipper_mark_row(3, 0, 0xff00ffff);
+
 	kernel_init_freeable();
+	/* Row 3, slot 1: kernel_init_freeable() returned. */
+	dipper_mark_row(3, 1, 0xffff8000);
 	/* need to finish all async __init code before freeing the memory */
 	async_synchronize_full();
 	kprobe_free_init_mem();
 	ftrace_free_init_mem();
 	free_initmem();
 	mark_readonly();
+	/* Row 3, slot 2: init memory freed, kernel text/rodata protected. */
+	dipper_mark_row(3, 2, 0xff8000ff);
 
 	/*
 	 * Kernel mappings are now finalized - update the userspace page-table
@@ -1187,6 +1222,11 @@ static int __ref kernel_init(void *unused)
 #ifdef CONFIG_QGKI_MSM_BOOT_TIME_MARKER
 	place_marker("M - DRIVER Kernel Boot Done");
 #endif
+
+	/* Row 3, slot 3: about to start userspace. */
+	dipper_mark_row(3, 3, 0xffffffff);
+	/* Row 3, slot 4: userspace init selection reached. */
+	dipper_mark_row(3, 4, 0xffff0000);
 
 	if (ramdisk_execute_command) {
 		ret = run_init_process(ramdisk_execute_command);
@@ -1206,6 +1246,7 @@ static int __ref kernel_init(void *unused)
 		ret = run_init_process(execute_command);
 		if (!ret)
 			return 0;
+		dipper_mark_row(5, 2, 0xff8000ff);
 		panic("Requested init %s failed (error %d).",
 		      execute_command, ret);
 	}
@@ -1215,12 +1256,16 @@ static int __ref kernel_init(void *unused)
 	    !try_to_run_init_process("/bin/sh"))
 		return 0;
 
+	dipper_mark_row(5, 2, 0xff8000ff);
 	panic("No working init found.  Try passing init= option to kernel. "
 	      "See Linux Documentation/admin-guide/init.rst for guidance.");
 }
 
 static noinline void __init kernel_init_freeable(void)
 {
+	/* Row 4, slot 0: kernel_init_freeable() entered. */
+	dipper_mark_row(4, 0, 0xffffffff);
+
 	/*
 	 * Wait until kthreadd is all set-up.
 	 */
@@ -1247,10 +1292,14 @@ static noinline void __init kernel_init_freeable(void)
 
 	smp_init();
 	sched_init_smp();
+	/* Row 4, slot 1: SMP and scheduler bring-up finished. */
+	dipper_mark_row(4, 1, 0xffff0000);
 
 	page_alloc_init_late();
 	/* Initialize page ext after all struct pages are initialized. */
 	page_ext_init();
+	/* Row 4, slot 2: late page setup finished, entering do_basic_setup(). */
+	dipper_mark_row(4, 2, 0xff00ff00);
 
 	do_basic_setup();
 
