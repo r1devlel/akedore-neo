@@ -107,6 +107,56 @@ pe_header:
 	 *                                        current RELR displacement
 	 */
 ENTRY(stext)
+	/*
+	 * Dipper 5.4 diagnostics.
+	 *
+	 * simplefb and pstore are both too late to prove that the kernel was
+	 * entered on a failed boot.  Leave a fixed marker in two reserved RAM
+	 * areas and paint a small block into the bootloader splash framebuffer
+	 * before doing anything else.  Only caller-saved registers are used;
+	 * x0 still contains the FDT pointer.
+	 *
+	 * RAM markers (64-bit little endian):
+	 *   0xaf0ff000: "AKEDOR54"
+	 *   0xaf0ff008: "STEXT5.4"
+	 *   0x9f7ff000: same pair
+	 */
+	movz	x9, #0xf000
+	movk	x9, #0xaf0f, lsl #16
+	movz	x10, #0x4b41
+	movk	x10, #0x4445, lsl #16
+	movk	x10, #0x524f, lsl #32
+	movk	x10, #0x3435, lsl #48
+	movz	x11, #0x5453
+	movk	x11, #0x5845, lsl #16
+	movk	x11, #0x3554, lsl #32
+	movk	x11, #0x342e, lsl #48
+	str	x10, [x9]
+	str	x11, [x9, #8]
+
+	movz	x9, #0xf000
+	movk	x9, #0x9f7f, lsl #16
+	str	x10, [x9]
+	str	x11, [x9, #8]
+
+	/* Paint a 200x200 white block at the top-left of the splash buffer. */
+	mov	x9, #0
+	movk	x9, #0x9d40, lsl #16
+	movz	w14, #0xffff
+	movk	w14, #0xffff, lsl #16
+	mov	x12, #200
+1:
+	mov	x13, x9
+	mov	x15, #200
+2:
+	str	w14, [x13], #4
+	subs	x15, x15, #1
+	b.ne	2b
+	add	x9, x9, #4320
+	subs	x12, x12, #1
+	b.ne	1b
+	dsb	sy
+
 	bl	preserve_boot_args
 	bl	el2_setup			// Drop to EL1, w0=cpu_boot_mode
 	adrp	x23, __PHYS_OFFSET
