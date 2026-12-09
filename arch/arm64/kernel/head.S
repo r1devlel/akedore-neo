@@ -106,6 +106,34 @@ pe_header:
 	 *  x24        __primary_switch() .. relocate_kernel()
 	 *                                        current RELR displacement
 	 */
+/*
+ * Paint a 200x200 block into the bootloader splash framebuffer.
+ *
+ * The first row of blocks is used by the MMU-off assembly checkpoints.
+ * Offsets are byte offsets from the start of the framebuffer; each slot is
+ * 220 pixels wide (200 pixels plus a 20 pixel gap).
+ */
+	.macro	dipper_paint	off, lo, hi
+	mov	x9, #0
+	movk	x9, #0x9d40, lsl #16
+	add	x9, x9, #\off
+	movz	w14, #\lo
+	movk	w14, #\hi, lsl #16
+	mov	x12, #200
+1:
+	mov	x13, x9
+	mov	x15, #200
+2:
+	str	w14, [x13], #4
+	subs	x15, x15, #1
+	b.ne	2b
+	add	x9, x9, #4096
+	add	x9, x9, #224
+	subs	x12, x12, #1
+	b.ne	1b
+	dsb	sy
+	.endm
+
 ENTRY(stext)
 	/*
 	 * Dipper 5.4 diagnostics.
@@ -139,31 +167,21 @@ ENTRY(stext)
 	str	x10, [x9]
 	str	x11, [x9, #8]
 
-	/* Paint a 200x200 white block at the top-left of the splash buffer. */
-	mov	x9, #0
-	movk	x9, #0x9d40, lsl #16
-	movz	w14, #0xffff
-	movk	w14, #0xffff, lsl #16
-	mov	x12, #200
-1:
-	mov	x13, x9
-	mov	x15, #200
-2:
-	str	w14, [x13], #4
-	subs	x15, x15, #1
-	b.ne	2b
-	add	x9, x9, #4096
-	add	x9, x9, #224
-	subs	x12, x12, #1
-	b.ne	1b
-	dsb	sy
+	/* Row 0, slot 0: stext reached. */
+	dipper_paint	0, 0xffff, 0xffff
 
 	bl	preserve_boot_args
+	/* Row 0, slot 1: boot args preserved. */
+	dipper_paint	880, 0x0000, 0xffff
 	bl	el2_setup			// Drop to EL1, w0=cpu_boot_mode
+	/* Row 0, slot 2: EL2 setup completed. */
+	dipper_paint	1760, 0xff00, 0xff00
 	adrp	x23, __PHYS_OFFSET
 	and	x23, x23, MIN_KIMG_ALIGN - 1	// KASLR offset, defaults to 0
 	bl	set_cpu_boot_mode_flag
 	bl	__create_page_tables
+	/* Row 0, slot 3: initial page tables created. */
+	dipper_paint	2640, 0x00ff, 0xff00
 	/*
 	 * The following calls CPU setup code, see arch/arm64/mm/proc.S for
 	 * details.
@@ -171,6 +189,8 @@ ENTRY(stext)
 	 * the TCR will have been set.
 	 */
 	bl	__cpu_setup			// initialise processor
+	/* Row 0, slot 4: CPU setup completed, about to enable the MMU. */
+	dipper_paint	3520, 0xff00, 0xffff
 	b	__primary_switch
 ENDPROC(stext)
 
@@ -443,6 +463,30 @@ __create_page_tables:
 	add	x6, x6, x5			// runtime __va(_end)
 
 	map_memory x0, x1, x5, x6, x7, x3, x4, x10, x11, x12, x13, x14
+
+	/*
+	 * Map the first 2MB of the bootloader splash framebuffer at the
+	 * linear-map address it will have after paging_init().  The MMU-off
+	 * checkpoints in stext() use the physical address; the C checkpoints
+	 * in start_kernel() need a kernel virtual address because TTBR0 is
+	 * switched to the zero page early in setup_arch().
+	 *
+	 * PGD[0] is free (the kernel image is mapped at PGD 256 with the
+	 * 39-bit VA layout).  The framebuffer is 2MB aligned, and the block
+	 * checkpoints fit in the first 2MB.
+	 */
+	adrp	x9, init_pg_dir
+	adrp	x10, dipper_early_pmd
+	phys_to_pte x11, x10
+	orr	x11, x11, #PMD_TYPE_TABLE
+	str	x11, [x9]			// PGD[0] -> dipper_early_pmd
+	mov	x12, #0
+	movk	x12, #0x9d40, lsl #16
+	orr	x12, x12, x7
+	str	x12, [x10, #(234 * 8)]		// PAGE_OFFSET + 0x1d400000
+	adrp	x0, dipper_early_pmd
+	mov	x1, #PAGE_SIZE
+	bl	__inval_dcache_area
 
 	/*
 	 * Since the page tables have been populated with non-cacheable
@@ -1051,3 +1095,14 @@ __primary_switch:
 	adrp	x0, __PHYS_OFFSET
 	br	x8
 ENDPROC(__primary_switch)
+
+	/*
+	 * PMD table used only during early boot to map the splash framebuffer
+	 * into the kernel linear map before paging_init() creates the real
+	 * linear map.  It lives in .data, not .bss, because .bss is cleared by
+	 * __primary_switched() after the MMU is enabled.
+	 */
+	.section ".data", "aw"
+	.align 12
+dipper_early_pmd:
+	.space PAGE_SIZE

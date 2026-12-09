@@ -95,6 +95,7 @@
 #include <linux/jump_label.h>
 
 #include <asm/io.h>
+#include <asm/memory.h>
 #include <asm/setup.h>
 #include <asm/sections.h>
 #include <asm/cacheflush.h>
@@ -579,10 +580,60 @@ void __init __weak arch_call_rest_init(void)
 	rest_init();
 }
 
+/*
+ * Dipper early-boot progress markers.
+ *
+ * head.S maps the first 2MB of the bootloader splash framebuffer into the
+ * kernel linear map before paging_init(), so these markers work from the
+ * first C instruction onward.  Row 1 of the screen is used here; row 0 is
+ * used by the MMU-off assembly checkpoints.
+ */
+#define DIPPER_FB_PHYS		0x9d400000UL
+#define DIPPER_FB_STRIDE	4320
+#define DIPPER_FB_ROW1		(220 * DIPPER_FB_STRIDE)
+#define DIPPER_MARK_SLOT	(220 * 4)
+#define DIPPER_MARK_SIZE	200
+#define DIPPER_FB_FIXED_VA	(PAGE_OFFSET + 0x1d400000UL)
+
+static unsigned long __init dipper_fb_va(void)
+{
+	/*
+	 * physvirt_offset is zero until setup_arch() initialises it.  Before
+	 * that, use the fixed linear-map address mapped by head.S.  After it,
+	 * __va() gives the real linear-map address (and handles any unusual
+	 * memstart_addr).
+	 */
+	if (physvirt_offset)
+		return (unsigned long)__va(DIPPER_FB_PHYS);
+
+	return DIPPER_FB_FIXED_VA;
+}
+
+static void __init dipper_mark(int slot, u32 color)
+{
+	unsigned long va = dipper_fb_va() + DIPPER_FB_ROW1 +
+			   slot * DIPPER_MARK_SLOT;
+	u32 *base = (u32 *)va;
+	int y, x;
+
+	for (y = 0; y < DIPPER_MARK_SIZE; y++) {
+		u32 *row = (u32 *)((unsigned long)base + y * DIPPER_FB_STRIDE);
+
+		for (x = 0; x < DIPPER_MARK_SIZE; x++)
+			row[x] = color;
+	}
+
+	dsb(sy);
+	__flush_dcache_area((void *)va, DIPPER_MARK_SIZE * DIPPER_FB_STRIDE);
+}
+
 asmlinkage __visible void __init start_kernel(void)
 {
 	char *command_line;
 	char *after_dashes;
+
+	/* Row 1, slot 0: C entry reached. */
+	dipper_mark(0, 0xffff00ff);
 
 	set_task_stack_end_magic(&init_task);
 	smp_setup_processor_id();
@@ -601,7 +652,11 @@ asmlinkage __visible void __init start_kernel(void)
 	page_address_init();
 	pr_notice("%s", linux_banner);
 	early_security_init();
+	/* Row 1, slot 1: about to enter setup_arch(). */
+	dipper_mark(1, 0xff00ffff);
 	setup_arch(&command_line);
+	/* Row 1, slot 2: setup_arch() returned. */
+	dipper_mark(2, 0xffff8000);
 	setup_command_line(command_line);
 	setup_nr_cpu_ids();
 	setup_per_cpu_areas();
@@ -631,6 +686,8 @@ asmlinkage __visible void __init start_kernel(void)
 	vfs_caches_init_early();
 	sort_main_extable();
 	trap_init();
+	/* Row 1, slot 3: about to enter mm_init(). */
+	dipper_mark(3, 0xff8000ff);
 	mm_init();
 	poking_init();
 	ftrace_init();
@@ -774,6 +831,9 @@ asmlinkage __visible void __init start_kernel(void)
 	acpi_subsystem_init();
 	arch_post_acpi_subsys_init();
 	sfi_init_late();
+
+	/* Row 1, slot 4: start_kernel() reached its final stage. */
+	dipper_mark(4, 0xff808080);
 
 	/* Do the rest non-__init'ed, we're now alive */
 	arch_call_rest_init();
