@@ -152,7 +152,8 @@ ENTRY(stext)
 	str	w14, [x13], #4
 	subs	x15, x15, #1
 	b.ne	2b
-	add	x9, x9, #4320
+	add	x9, x9, #4096
+	add	x9, x9, #224
 	subs	x12, x12, #1
 	b.ne	1b
 	dsb	sy
